@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KingAdmin Axon 账户管理系统</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>KingAdmin Axon 账户管理系统</h1>
+            <p>基于 Axon Framework 的 CQRS 和事件溯源架构演示</p>
+        </header>
+
+        <main>
+            <!-- 工具栏 -->
+            <section class="toolbar-section">
+                <div class="toolbar">
+                    <div class="toolbar-left">
+                        <button id="refreshAccountsBtn" class="btn btn-primary">刷新列表</button>
+                        <button id="createAccountModalBtn" class="btn btn-success">创建账户</button>
+                    </div>
+                    <div class="toolbar-right">
+                        <input type="text" id="searchInput" placeholder="搜索账户ID或账户号码" class="search-input">
+                        <button id="searchBtn" class="btn btn-secondary">搜索</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 账户列表表格 -->
+            <section class="data-section">
+                <div class="table-container">
+                    <table id="accountsTable" class="data-table">
+                        <thead>
+                            <tr>
+                                <th>账户ID</th>
+                                <th>账户号码</th>
+                                <th>持有人姓名</th>
+                                <th>余额（¥）</th>
+                                <th>状态</th>
+                                <th>创建时间</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="accountsTableBody">
+                            <!-- 账户数据将在这里显示 -->
+                        </tbody>
+                    </table>
+                    
+                    <!-- 无数据提示 -->
+                    <div id="noDataMessage" class="no-data-message" style="display: none;">
+                        <div class="no-data-icon">📊</div>
+                        <p>暂无账户数据</p>
+                        <button id="createFirstAccountBtn" class="btn btn-primary">创建第一个账户</button>
+                    </div>
+                </div>
+
+                <!-- 分页控件 -->
+                <div class="pagination-controls">
+                    <div class="pagination-left">
+                        <label for="pageSize">每页显示：</label>
+                        <select id="pageSize">
+                            <option value="10" selected>10条</option>
+                            <option value="20">20条</option>
+                            <option value="50">50条</option>
+                        </select>
+                        
+                        <label for="sortField">排序字段：</label>
+                        <select id="sortField">
+                            <option value="createdAt">创建时间</option>
+                            <option value="accountNumber">账户号码</option>
+                            <option value="holderName">持有人姓名</option>
+                            <option value="balance">账户余额</option>
+                        </select>
+                        
+                        <select id="sortDirection">
+                            <option value="desc">降序</option>
+                            <option value="asc">升序</option>
+                        </select>
+                    </div>
+                    
+                    <!-- 分页导航 -->
+                    <div id="paginationNav" class="pagination-nav">
+                        <div class="pagination-info">
+                            <span id="pageInfo">暂无数据</span>
+                        </div>
+                        <div class="pagination-buttons">
+                            <button id="firstPageBtn" class="btn btn-sm" disabled>首页</button>
+                            <button id="prevPageBtn" class="btn btn-sm" disabled>上一页</button>
+                            <span id="pageNumbers"></span>
+                            <button id="nextPageBtn" class="btn btn-sm" disabled>下一页</button>
+                            <button id="lastPageBtn" class="btn btn-sm" disabled>末页</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 操作日志区域 -->
+            <section class="log-section">
+                <div class="log-header">
+                    <h3>操作日志</h3>
+                    <button id="clearLogBtn" class="btn btn-sm btn-outline">清空日志</button>
+                </div>
+                <div id="operationLog" class="log-container">
+                    <!-- 操作日志将在这里显示 -->
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>&copy; 2024 KingAdmin Axon 演示系统 - 基于 Spring Boot 3.5.5 + Axon Framework 4.12.1</p>
+        </footer>
+    </div>
+
+    <!-- 模态框遮罩 -->
+    <div id="modalOverlay" class="modal-overlay" style="display: none;"></div>
+
+    <!-- 创建账户模态框 -->
+    <div id="createAccountModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>创建账户</h3>
+                <button class="modal-close" onclick="closeModal('createAccountModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="createAccountForm">
+                    <div class="form-group">
+                        <label for="accountNumber">账户号码：</label>
+                        <input type="text" id="accountNumber" name="accountNumber" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="holderName">持有人姓名：</label>
+                        <input type="text" id="holderName" name="holderName" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="initialDeposit">初始存款：</label>
+                        <input type="number" id="initialDeposit" name="initialDeposit" step="0.01" min="0" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('createAccountModal')">取消</button>
+                <button type="submit" form="createAccountForm" class="btn btn-success">创建账户</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 存款模态框 -->
+    <div id="depositModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>存款</h3>
+                <button class="modal-close" onclick="closeModal('depositModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="depositForm">
+                    <div class="form-group">
+                        <label for="depositAccountId">账户ID：</label>
+                        <input type="text" id="depositAccountId" name="accountId" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="depositAccountNumber">账户号码：</label>
+                        <input type="text" id="depositAccountNumber" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="depositAmount">存款金额：</label>
+                        <input type="number" id="depositAmount" name="amount" step="0.01" min="0.01" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('depositModal')">取消</button>
+                <button type="submit" form="depositForm" class="btn btn-success">确认存款</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 取款模态框 -->
+    <div id="withdrawModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>取款</h3>
+                <button class="modal-close" onclick="closeModal('withdrawModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form id="withdrawForm">
+                    <div class="form-group">
+                        <label for="withdrawAccountId">账户ID：</label>
+                        <input type="text" id="withdrawAccountId" name="accountId" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="withdrawAccountNumber">账户号码：</label>
+                        <input type="text" id="withdrawAccountNumber" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="withdrawCurrentBalance">当前余额：</label>
+                        <input type="text" id="withdrawCurrentBalance" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="withdrawAmount">取款金额：</label>
+                        <input type="number" id="withdrawAmount" name="amount" step="0.01" min="0.01" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('withdrawModal')">取消</button>
+                <button type="submit" form="withdrawForm" class="btn btn-warning">确认取款</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 交易历史模态框 -->
+    <div id="transactionModal" class="modal modal-large" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>交易历史</h3>
+                <button class="modal-close" onclick="closeModal('transactionModal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="transaction-info">
+                    <p><strong>账户ID：</strong><span id="transactionAccountId"></span></p>
+                    <p><strong>账户号码：</strong><span id="transactionAccountNumber"></span></p>
+                </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>时间</th>
+                                <th>类型</th>
+                                <th>金额（¥）</th>
+                                <th>余额（¥）</th>
+                                <th>描述</th>
+                            </tr>
+                        </thead>
+                        <tbody id="transactionTableBody">
+                            <!-- 交易数据将在这里显示 -->
+                        </tbody>
+                    </table>
+                </div>
+                <div id="noTransactionMessage" class="no-data-message" style="display: none;">
+                    <div class="no-data-icon">💳</div>
+                    <p>暂无交易记录</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('transactionModal')">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 加载提示 -->
+    <div id="loadingOverlay" class="loading-overlay" style="display: none;">
+        <div class="spinner"></div>
+        <p>处理中...</p>
+    </div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
