@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>事件溯源演示 - KingAdminAxon</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .event-timeline {
+            position: relative;
+            padding-left: 30px;
+        }
+        
+        .event-timeline::before {
+            content: '';
+            position: absolute;
+            left: 15px;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: #dee2e6;
+        }
+        
+        .event-item {
+            position: relative;
+            margin-bottom: 20px;
+            background: white;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .event-item::before {
+            content: '';
+            position: absolute;
+            left: -37px;
+            top: 20px;
+            width: 12px;
+            height: 12px;
+            background: #007bff;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 0 0 2px #007bff;
+        }
+        
+        .event-item.event-created::before { background: #28a745; box-shadow: 0 0 0 2px #28a745; }
+        .event-item.event-deposit::before { background: #17a2b8; box-shadow: 0 0 0 2px #17a2b8; }
+        .event-item.event-withdraw::before { background: #dc3545; box-shadow: 0 0 0 2px #dc3545; }
+        .event-item.event-frozen::before { background: #6c757d; box-shadow: 0 0 0 2px #6c757d; }
+        .event-item.event-activated::before { background: #ffc107; box-shadow: 0 0 0 2px #ffc107; }
+        .event-item.event-rollback::before { background: #e83e8c; box-shadow: 0 0 0 2px #e83e8c; }
+        
+        .event-header {
+            display: flex;
+            justify-content: between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .event-type {
+            font-weight: bold;
+            color: #495057;
+        }
+        
+        .event-sequence {
+            background: #e9ecef;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            color: #6c757d;
+        }
+        
+        .event-timestamp {
+            font-size: 0.9em;
+            color: #6c757d;
+            margin-bottom: 8px;
+        }
+        
+        .event-payload {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            padding: 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+            white-space: pre-wrap;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        .loading-spinner {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+        }
+        
+        .stats-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .stats-card h5 {
+            margin-bottom: 15px;
+        }
+        
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #6c757d;
+        }
+        
+        .empty-state i {
+            font-size: 4rem;
+            margin-bottom: 20px;
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid mt-4">
+        <div class="row">
+            <div class="col-12">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h1><i class="fas fa-history text-primary"></i> 事件溯源演示</h1>
+                    <a href="index.html" class="btn btn-outline-secondary">
+                        <i class="fas fa-arrow-left"></i> 返回主页
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- 控制面板 -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-search"></i> 事件溯源查询</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label class="form-label">账户ID</label>
+                                    <input type="text" id="accountIdInput" class="form-control" 
+                                           placeholder="输入账户ID">
+                                </div>
+                            </div>
+                            <div class="col-md-6 d-flex align-items-end">
+                                <div class="btn-group w-100" role="group">
+                                    <button id="loadEventsBtn" class="btn btn-primary">
+                                        <i class="fas fa-search"></i> 查询事件历史
+                                    </button>
+                                    <button id="replayEventsBtn" class="btn btn-info">
+                                        <i class="fas fa-play"></i> 重放事件
+                                    </button>
+                                    <button id="getSnapshotBtn" class="btn btn-success">
+                                        <i class="fas fa-camera"></i> 获取快照
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row mt-3">
+                            <div class="col-md-12">
+                                <div class="btn-group w-100" role="group">
+                                    <button id="loadRollbackableBtn" class="btn btn-warning">
+                                        <i class="fas fa-undo"></i> 查询可回滚事件
+                                    </button>
+                                    <button id="showRollbackModalBtn" class="btn btn-outline-danger" disabled>
+                                        <i class="fas fa-exclamation-triangle"></i> 执行事件回滚
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- 左侧：事件统计 -->
+            <div class="col-md-4">
+                <div class="stats-card">
+                    <h5><i class="fas fa-chart-bar"></i> 事件统计</h5>
+                    <div id="eventStats">
+                        <div class="stat-item">
+                            <span>总事件数:</span>
+                            <span id="totalEvents">-</span>
+                        </div>
+                        <div class="stat-item">
+                            <span>最后事件时间:</span>
+                            <span id="lastEventTime">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 事件类型统计 -->
+                <div class="card">
+                    <div class="card-header">
+                        <h6><i class="fas fa-pie-chart"></i> 事件类型统计</h6>
+                    </div>
+                    <div class="card-body">
+                        <div id="eventTypeStats">
+                            <p class="text-muted text-center">请先查询事件历史</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧：事件时间线 -->
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5><i class="fas fa-timeline"></i> 事件时间线</h5>
+                        <button id="clearEventsBtn" class="btn btn-sm btn-outline-danger">
+                            <i class="fas fa-trash"></i> 清空
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div id="eventsContainer">
+                            <div class="empty-state">
+                                <i class="fas fa-history"></i>
+                                <h5>事件溯源演示</h5>
+                                <p>输入账户ID并点击"查询事件历史"来查看账户的完整事件历史。</p>
+                                <p class="text-muted">事件溯源允许您回溯账户的所有状态变化，了解业务流程的完整历史。</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast 容器 -->
+    <div class="toast-container position-fixed bottom-0 end-0 p-3">
+        <div id="resultToast" class="toast" role="alert">
+            <div class="toast-header">
+                <i class="fas fa-info-circle text-primary me-2"></i>
+                <strong class="me-auto">操作结果</strong>
+                <button type="button" class="btn-close" data-bs-dismiss="toast"></button>
+            </div>
+            <div class="toast-body" id="toastMessage">
+                操作完成
+            </div>
+        </div>
+    </div>
+
+    <!-- 事件回滚模态框 -->
+    <div class="modal fade" id="rollbackModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title">
+                        <i class="fas fa-exclamation-triangle me-2"></i>事件回滚确认
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-warning">
+                        <i class="fas fa-info-circle me-2"></i>
+                        事件回滚是一个不可逆操作，将会生成补偿事件来撤销原操作的影响。
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">选择要回滚的事件：</label>
+                        <select id="rollbackEventSelect" class="form-select">
+                            <option value="">请选择一个事件</option>
+                        </select>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="rollbackReason" class="form-label">回滚原因：</label>
+                        <textarea id="rollbackReason" class="form-control" rows="3" 
+                                  placeholder="请输入回滚原因（可选）">用户手动测试回滚</textarea>
+                    </div>
+                    
+                    <div id="selectedEventInfo" class="alert alert-info d-none">
+                        <h6>选中的事件信息：</h6>
+                        <div id="eventDetails"></div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" id="confirmRollbackBtn" class="btn btn-danger" disabled>
+                        <i class="fas fa-undo me-2"></i>确认回滚
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+        const API_BASE_URL = 'http://localhost:8080/api';
+        
+        // DOM 元素
+        const accountIdInput = document.getElementById('accountIdInput');
+        const loadEventsBtn = document.getElementById('loadEventsBtn');
+        const replayEventsBtn = document.getElementById('replayEventsBtn');
+        const getSnapshotBtn = document.getElementById('getSnapshotBtn');
+        const clearEventsBtn = document.getElementById('clearEventsBtn');
+        const loadRollbackableBtn = document.getElementById('loadRollbackableBtn');
+        const showRollbackModalBtn = document.getElementById('showRollbackModalBtn');
+        const rollbackModal = new bootstrap.Modal(document.getElementById('rollbackModal'));
+        const rollbackEventSelect = document.getElementById('rollbackEventSelect');
+        const confirmRollbackBtn = document.getElementById('confirmRollbackBtn');
+        const eventsContainer = document.getElementById('eventsContainer');
+        const eventStats = document.getElementById('eventStats');
+        const eventTypeStats = document.getElementById('eventTypeStats');
+        const resultToast = new bootstrap.Toast(document.getElementById('resultToast'));
+        
+        // 存储可回滚的事件
+        let rollbackableEvents = [];
+
+        // 事件监听器
+        loadEventsBtn.addEventListener('click', loadAccountEvents);
+        replayEventsBtn.addEventListener('click', replayAccountEvents);
+        getSnapshotBtn.addEventListener('click', getAccountSnapshot);
+        clearEventsBtn.addEventListener('click', clearEvents);
+        loadRollbackableBtn.addEventListener('click', loadRollbackableEvents);
+        showRollbackModalBtn.addEventListener('click', showRollbackModal);
+        confirmRollbackBtn.addEventListener('click', confirmRollback);
+        rollbackEventSelect.addEventListener('change', onRollbackEventChange);
+
+        // 加载账户事件历史
+        async function loadAccountEvents() {
+            const accountId = accountIdInput.value.trim();
+            if (!accountId) {
+                showToast('请输入账户ID', 'warning');
+                return;
+            }
+
+            showLoading();
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/accounts/events/${accountId}/history`);
+                const result = await response.json();
+
+                if (result.success) {
+                    displayEvents(result.data);
+                    updateEventStats(result.data);
+                    showToast('事件历史加载成功', 'success');
+                } else {
+                    showToast(result.message || '加载失败', 'error');
+                    showEmptyState();
+                }
+            } catch (error) {
+                console.error('加载事件历史失败:', error);
+                showToast('网络错误', 'error');
+                showEmptyState();
+            }
+        }
+
+        // 重放账户事件
+        async function replayAccountEvents() {
+            const accountId = accountIdInput.value.trim();
+            if (!accountId) {
+                showToast('请输入账户ID', 'warning');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/accounts/events/${accountId}/replay`, {
+                    method: 'POST'
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showToast(`事件重放完成，重放了 ${result.data.replayedEventCount} 个事件`, 'success');
+                } else {
+                    showToast(result.message || '重放失败', 'error');
+                }
+            } catch (error) {
+                console.error('重放事件失败:', error);
+                showToast('网络错误', 'error');
+            }
+        }
+
+        // 获取账户快照
+        async function getAccountSnapshot() {
+            const accountId = accountIdInput.value.trim();
+            if (!accountId) {
+                showToast('请输入账户ID', 'warning');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/accounts/events/${accountId}/snapshot`);
+                const result = await response.json();
+
+                if (result.success) {
+                    displaySnapshot(result.data);
+                    showToast('状态快照获取成功', 'success');
+                } else {
+                    showToast(result.message || '获取快照失败', 'error');
+                }
+            } catch (error) {
+                console.error('获取快照失败:', error);
+                showToast('网络错误', 'error');
+            }
+        }
+
+        // 加载可回滚的事件
+        async function loadRollbackableEvents() {
+            const accountId = accountIdInput.value.trim();
+            if (!accountId) {
+                showToast('请输入账户ID', 'warning');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/accounts/events/${accountId}/rollbackable`);
+                const result = await response.json();
+
+                if (result.success) {
+                    rollbackableEvents = result.data;
+                    populateRollbackEventSelect(rollbackableEvents);
+                    showRollbackModalBtn.disabled = rollbackableEvents.length === 0;
+                    
+                    if (rollbackableEvents.length > 0) {
+                        showToast(`找到 ${rollbackableEvents.length} 个可回滚事件`, 'success');
+                    } else {
+                        showToast('没有可回滚的事件', 'info');
+                    }
+                } else {
+                    showToast(result.message || '加载失败', 'error');
+                    showRollbackModalBtn.disabled = true;
+                }
+            } catch (error) {
+                console.error('加载可回滚事件失败:', error);
+                showToast('网络错误', 'error');
+                showRollbackModalBtn.disabled = true;
+            }
+        }
+
+        // 显示回滚模态框
+        function showRollbackModal() {
+            if (rollbackableEvents.length === 0) {
+                showToast('请先加载可回滚事件', 'warning');
+                return;
+            }
+            rollbackModal.show();
+        }
+
+        // 填充回滚事件选择框
+        function populateRollbackEventSelect(events) {
+            rollbackEventSelect.innerHTML = '<option value="">请选择一个事件</option>';
+            
+            events.forEach(event => {
+                const option = document.createElement('option');
+                option.value = event.sequenceNumber;
+                option.textContent = `序列${event.sequenceNumber}: ${event.summary} (${new Date(event.timestamp).toLocaleString()})`;
+                option.dataset.event = JSON.stringify(event);
+                rollbackEventSelect.appendChild(option);
+            });
+        }
+
+        // 回滚事件选择变化
+        function onRollbackEventChange() {
+            const selectedValue = rollbackEventSelect.value;
+            const selectedEventInfo = document.getElementById('selectedEventInfo');
+            const eventDetails = document.getElementById('eventDetails');
+            
+            if (selectedValue) {
+                const selectedOption = rollbackEventSelect.querySelector(`option[value="${selectedValue}"]`);
+                const eventData = JSON.parse(selectedOption.dataset.event);
+                
+                eventDetails.innerHTML = `
+                    <strong>事件类型：</strong> ${getEventDisplayName(eventData.eventType)}<br>
+                    <strong>序列号：</strong> ${eventData.sequenceNumber}<br>
+                    <strong>时间：</strong> ${new Date(eventData.timestamp).toLocaleString()}<br>
+                    <strong>摘要：</strong> ${eventData.summary}
+                `;
+                
+                selectedEventInfo.classList.remove('d-none');
+                confirmRollbackBtn.disabled = false;
+            } else {
+                selectedEventInfo.classList.add('d-none');
+                confirmRollbackBtn.disabled = true;
+            }
+        }
+
+        // 确认回滚
+        async function confirmRollback() {
+            const selectedSequenceNumber = rollbackEventSelect.value;
+            const rollbackReason = document.getElementById('rollbackReason').value.trim();
+            const accountId = accountIdInput.value.trim();
+            
+            if (!selectedSequenceNumber) {
+                showToast('请选择要回滚的事件', 'warning');
+                return;
+            }
+
+            try {
+                confirmRollbackBtn.disabled = true;
+                confirmRollbackBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>回滚中...';
+                
+                const url = `${API_BASE_URL}/accounts/events/${accountId}/rollback/${selectedSequenceNumber}`;
+                const params = rollbackReason ? `?rollbackReason=${encodeURIComponent(rollbackReason)}` : '';
+                
+                const response = await fetch(url + params, {
+                    method: 'POST'
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    rollbackModal.hide();
+                    showToast('事件回滚成功！', 'success');
+                    
+                    // 重新加载事件历史和可回滚事件
+                    setTimeout(() => {
+                        loadAccountEvents();
+                        loadRollbackableEvents();
+                    }, 500);
+                } else {
+                    showToast(result.message || '回滚失败', 'error');
+                }
+            } catch (error) {
+                console.error('回滚事件失败:', error);
+                showToast('网络错误', 'error');
+            } finally {
+                confirmRollbackBtn.disabled = false;
+                confirmRollbackBtn.innerHTML = '<i class="fas fa-undo me-2"></i>确认回滚';
+            }
+        }
+        function displayEvents(events) {
+            if (!events || events.length === 0) {
+                showEmptyState();
+                return;
+            }
+
+            // 按序列号排序
+            events.sort((a, b) => a.sequenceNumber - b.sequenceNumber);
+
+            eventsContainer.innerHTML = '<div class="event-timeline"></div>';
+            const timeline = eventsContainer.querySelector('.event-timeline');
+
+            events.forEach(event => {
+                const eventElement = createEventElement(event);
+                timeline.appendChild(eventElement);
+            });
+        }
+
+        // 创建事件元素
+        function createEventElement(event) {
+            const eventDiv = document.createElement('div');
+            eventDiv.className = `event-item ${getEventCssClass(event.eventType)}`;
+
+            const timestamp = new Date(event.timestamp).toLocaleString('zh-CN');
+            
+            eventDiv.innerHTML = `
+                <div class="event-header">
+                    <div class="event-type">${getEventDisplayName(event.eventType)}</div>
+                    <div class="event-sequence">序列 ${event.sequenceNumber}</div>
+                </div>
+                <div class="event-timestamp">
+                    <i class="fas fa-clock"></i> ${timestamp}
+                </div>
+                <div class="event-payload">${JSON.stringify(event.eventPayload, null, 2)}</div>
+            `;
+
+            return eventDiv;
+        }
+
+        // 获取事件CSS类
+        function getEventCssClass(eventType) {
+            const typeMap = {
+                'AccountCreatedEvent': 'event-created',
+                'MoneyDepositedEvent': 'event-deposit',
+                'MoneyWithdrawnEvent': 'event-withdraw',
+                'AccountFrozenEvent': 'event-frozen',
+                'AccountActivatedEvent': 'event-activated',
+                'TransactionRolledBackEvent': 'event-rollback'
+            };
+            return typeMap[eventType] || 'event-default';
+        }
+
+        // 获取事件显示名称
+        function getEventDisplayName(eventType) {
+            const nameMap = {
+                'AccountCreatedEvent': '账户创建',
+                'MoneyDepositedEvent': '资金存入',
+                'MoneyWithdrawnEvent': '资金提取',
+                'AccountFrozenEvent': '账户冻结',
+                'AccountActivatedEvent': '账户激活',
+                'TransactionRolledBackEvent': '事务回滚'
+            };
+            return nameMap[eventType] || eventType;
+        }
+
+        // 更新事件统计
+        function updateEventStats(events) {
+            if (!events || events.length === 0) {
+                document.getElementById('totalEvents').textContent = '0';
+                document.getElementById('lastEventTime').textContent = '-';
+                eventTypeStats.innerHTML = '<p class="text-muted text-center">暂无数据</p>';
+                return;
+            }
+
+            // 总事件数
+            document.getElementById('totalEvents').textContent = events.length;
+
+            // 最后事件时间
+            const lastEvent = events.reduce((latest, current) => 
+                new Date(current.timestamp) > new Date(latest.timestamp) ? current : latest
+            );
+            document.getElementById('lastEventTime').textContent = 
+                new Date(lastEvent.timestamp).toLocaleString('zh-CN');
+
+            // 事件类型统计
+            const typeStats = {};
+            events.forEach(event => {
+                const displayName = getEventDisplayName(event.eventType);
+                typeStats[displayName] = (typeStats[displayName] || 0) + 1;
+            });
+
+            let statsHtml = '';
+            Object.entries(typeStats).forEach(([type, count]) => {
+                const percentage = ((count / events.length) * 100).toFixed(1);
+                statsHtml += `
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>${type}</span>
+                        <span class="badge bg-primary">${count} (${percentage}%)</span>
+                    </div>
+                `;
+            });
+
+            eventTypeStats.innerHTML = statsHtml;
+        }
+
+        // 显示状态快照
+        function displaySnapshot(snapshot) {
+            const snapshotHtml = `
+                <div class="alert alert-info">
+                    <h6><i class="fas fa-info-circle"></i> 账户状态快照</h6>
+                    <pre>${JSON.stringify(snapshot, null, 2)}</pre>
+                </div>
+            `;
+            
+            eventsContainer.innerHTML = snapshotHtml;
+        }
+
+        // 显示加载状态
+        function showLoading() {
+            eventsContainer.innerHTML = `
+                <div class="loading-spinner">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">加载中...</span>
+                    </div>
+                    <span class="ms-3">正在加载事件历史...</span>
+                </div>
+            `;
+        }
+
+        // 显示空状态
+        function showEmptyState() {
+            eventsContainer.innerHTML = `
+                <div class="empty-state">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    <h5>未找到事件</h5>
+                    <p>该账户暂无事件历史，或账户不存在。</p>
+                </div>
+            `;
+        }
+
+        // 清空事件
+        function clearEvents() {
+            eventsContainer.innerHTML = `
+                <div class="empty-state">
+                    <i class="fas fa-history"></i>
+                    <h5>事件溯源演示</h5>
+                    <p>输入账户ID并点击"查询事件历史"来查看账户的完整事件历史。</p>
+                </div>
+            `;
+            
+            document.getElementById('totalEvents').textContent = '-';
+            document.getElementById('lastEventTime').textContent = '-';
+            eventTypeStats.innerHTML = '<p class="text-muted text-center">请先查询事件历史</p>';
+        }
+
+        // 显示提示信息
+        function showToast(message, type = 'info') {
+            const toastElement = document.getElementById('resultToast');
+            const toastHeader = toastElement.querySelector('.toast-header');
+            const toastMessage = document.getElementById('toastMessage');
+            
+            // 设置图标和颜色
+            let icon = 'fas fa-info-circle text-primary';
+            if (type === 'success') icon = 'fas fa-check-circle text-success';
+            else if (type === 'error') icon = 'fas fa-exclamation-circle text-danger';
+            else if (type === 'warning') icon = 'fas fa-exclamation-triangle text-warning';
+            
+            toastHeader.querySelector('i').className = icon + ' me-2';
+            toastMessage.textContent = message;
+            
+            resultToast.show();
+        }
+
+        // 页面加载完成后的初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 可以在这里添加初始化逻辑
+            console.log('事件溯源演示页面加载完成');
+        });
+    </script>
+</body>
+</html>
